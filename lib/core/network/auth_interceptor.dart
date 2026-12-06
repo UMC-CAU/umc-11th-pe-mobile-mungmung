@@ -25,11 +25,17 @@ class AuthInterceptor extends Interceptor {
   ) async {
     final uri = options.uri;
     final path = uri.path;
+    final method = options.method.toUpperCase();
     final protected =
         uri.origin == origin.origin &&
-        (path == '/v7/members/me' ||
-            path == '/v7/ratings' ||
-            path.startsWith('/v7/ratings/'));
+        (path == '/members/me' ||
+            path == '/ratings' ||
+            path.startsWith('/ratings/') ||
+            (path == '/favorites' &&
+                (method == 'GET' || method == 'POST')) ||
+            (RegExp(r'^/favorites/[1-9]\d*$').hasMatch(path) &&
+                (method == 'GET' || method == 'DELETE')) ||
+            (path == '/movie-records' && method == 'POST'));
     if (!protected) {
       handler.next(options);
       return;

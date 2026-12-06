@@ -56,6 +56,7 @@ class AuthViewModel extends ChangeNotifier {
       return;
     }
     final version = ++_sessionVersion;
+    final splashTimer = Stopwatch()..start();
     status = AuthStatus.initializing;
     message = null;
     _notify();
@@ -84,6 +85,14 @@ class AuthViewModel extends ChangeNotifier {
       status = AuthStatus.retryRequired;
       message = '저장된 로그인 정보를 확인하지 못했어요. 다시 시도해 주세요.';
     }
+    // Keep the branded startup screen visible long enough to be perceived,
+    // while session restoration itself continues without an artificial delay.
+    const minimumSplashDuration = Duration(seconds: 2);
+    final remainingSplashTime = minimumSplashDuration - splashTimer.elapsed;
+    if (remainingSplashTime > Duration.zero) {
+      await Future<void>.delayed(remainingSplashTime);
+    }
+    if (!isCurrent(version)) return;
     _notify();
   }
 

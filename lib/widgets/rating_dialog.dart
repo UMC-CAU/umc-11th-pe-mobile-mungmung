@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:movielog/core/network/api_error.dart';
 import 'package:movielog/data/models/rating_request.dart';
 import 'package:movielog/data/services/rating_api_service.dart';
 import 'package:movielog/theme/app_colors.dart';
@@ -13,12 +14,15 @@ class RatingDialog extends StatefulWidget {
     this.initialComment,
     required this.onSubmit,
     this.onAccessError,
+    this.showAddToFavorite = false,
   });
 
   final void Function(String)? onAccessError;
   final int initialScore;
   final String? initialComment;
-  final Future<void> Function(int score, String? comment) onSubmit;
+  final bool showAddToFavorite;
+  final Future<void> Function(int score, String? comment, bool addToFavorites)
+  onSubmit;
 
   @override
   State<RatingDialog> createState() => _RatingDialogState();
@@ -28,6 +32,7 @@ class _RatingDialogState extends State<RatingDialog> {
   late int _score = widget.initialScore;
   late final _comment = TextEditingController(text: widget.initialComment);
   bool _submitting = false;
+  bool _addToFavorites = false;
   String? _error;
 
   @override
@@ -48,12 +53,21 @@ class _RatingDialogState extends State<RatingDialog> {
       _error = null;
     });
     try {
-      await widget.onSubmit(_score, comment.isEmpty ? null : comment);
+      await widget.onSubmit(
+        _score,
+        comment.isEmpty ? null : comment,
+        widget.showAddToFavorite && _addToFavorites,
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
       if (error is DioException &&
-          const {403, 409}.contains(error.response?.statusCode) &&
+          (error.response?.statusCode == 403 ||
+              const {
+                'RATING409_1',
+                'FAVORITE409_1',
+                'MEMBER404_1',
+              }.contains(apiErrorCode(error))) &&
           widget.onAccessError != null) {
         Navigator.pop(context, false);
         widget.onAccessError!(writeErrorMessage(error));
@@ -114,6 +128,18 @@ class _RatingDialogState extends State<RatingDialog> {
               ),
             ),
           ),
+          if (widget.showAddToFavorite)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _addToFavorites,
+              onChanged: _submitting
+                  ? null
+                  : (value) {
+                      setState(() => _addToFavorites = value ?? false);
+                    },
+              title: const Text('즐겨찾기에도 추가'),
+            ),
           if (_error case final error?)
             Text(
               error,

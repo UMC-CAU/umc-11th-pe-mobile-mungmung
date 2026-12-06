@@ -7,6 +7,8 @@ import 'package:movielog/data/services/tmdb_movie_service.dart';
 import 'package:movielog/main.dart' show MovieDetailScreen;
 import 'package:movielog/view_models/session_ratings.dart';
 import 'package:movielog/widgets/rating_dialog.dart';
+import 'package:movielog/widgets/favorite_button.dart';
+import 'package:movielog/view_models/favorite_detail_view_model.dart';
 import 'package:movielog/widgets/tmdb_movie_card.dart';
 import 'package:provider/provider.dart';
 
@@ -47,12 +49,22 @@ class _MovieDetailLoaderState extends State<MovieDetailLoader> {
         );
       }
       final session = context.watch<SessionRatings>();
+      final favorite = context.watch<FavoriteDetailViewModel>();
       final rating = session.forMovie(movie.id);
       final busy = session.isBusy(movie.id);
       return MovieDetailScreen(
         movie: movieForDetail(movie),
         sessionRating: rating,
-        onRate: busy ? null : () => _openRating(session, movie.id, rating),
+        favoriteAction: FavoriteButton(viewModel: favorite),
+        favoriteError: favorite.errorMessage,
+        onRate:
+            busy ||
+                (rating == null &&
+                    (favorite.isFavorite == null ||
+                        favorite.isSaving ||
+                        favorite.isLoading))
+            ? null
+            : () => _openRating(session, favorite, rating),
         onDeleteRating: rating == null || busy
             ? null
             : () => _deleteRating(session, movie.id),
@@ -62,7 +74,7 @@ class _MovieDetailLoaderState extends State<MovieDetailLoader> {
 
   Future<void> _openRating(
     SessionRatings session,
-    int movieId,
+    FavoriteDetailViewModel favorite,
     RatingDto? rating,
   ) async {
     final saved = await showDialog<bool>(
@@ -71,12 +83,21 @@ class _MovieDetailLoaderState extends State<MovieDetailLoader> {
       builder: (_) => RatingDialog(
         initialScore: rating?.score ?? 0,
         initialComment: rating?.comment,
-        onAccessError: _notify,
-        onSubmit: (score, comment) => session.save(movieId, score, comment),
+        showAddToFavorite: rating == null && favorite.isFavorite == false,
+        onAccessError: (message) {
+          if (mounted && favorite.isCurrent) _notify(message);
+        },
+        onSubmit: (score, comment, addToFavorites) => session.save(
+          favorite.movieId,
+          score,
+          comment,
+          create: (request) =>
+              favorite.createRating(request, addToFavorites: addToFavorites),
+        ),
       ),
     );
-    if (!mounted || saved != true) return;
-    _notify(rating == null ? '평점을 등록했습니다.' : '평점을 수정했습니다.');
+    if (!mounted || !favorite.isCurrent || saved != true) return;
+    _notify(rating == null ? '평점을 저장했습니다.' : '평점을 수정했습니다.');
   }
 
   Future<void> _deleteRating(SessionRatings session, int movieId) async {

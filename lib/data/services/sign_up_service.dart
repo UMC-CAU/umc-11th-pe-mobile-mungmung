@@ -10,22 +10,32 @@ class SignUpService {
 
   Future<bool> checkNickname(String nickname) async {
     final encoded = Uri.encodeComponent(nickname.trim());
-    final response = await _dio.get('/v5/members/nickname/$encoded');
-    return CheckResult.fromJson(response.data as Map<String, dynamic>)
-        .available;
+    final response = await _dio.get('/members/nickname/$encoded');
+    return _parseAvailability(response.data);
   }
 
   Future<bool> checkEmail(String email) async {
     final encoded = Uri.encodeComponent(email.trim());
-    final response = await _dio.get('/v5/members/email/$encoded');
-    return CheckResult.fromJson(response.data as Map<String, dynamic>)
-        .available;
+    final response = await _dio.get('/members/email/$encoded');
+    return _parseAvailability(response.data);
+  }
+
+  bool _parseAvailability(Object? data) {
+    if (data is! Map<String, dynamic>) {
+      throw const FormatException('중복 확인 응답 형식이 올바르지 않습니다.');
+    }
+
+    // The API wraps the availability flag in its common response envelope:
+    // { isSuccess: true, result: { available: true } }.
+    final result = data['result'];
+    final payload = result is Map<String, dynamic> ? result : data;
+    return CheckResult.fromJson(payload).available;
   }
 
   Future<CommonResponse<SignUpResult>> signUp(
     CreateMemberRequest request,
   ) async {
-    final response = await _dio.post('/v6/members', data: request.toJson());
+    final response = await _dio.post('/members', data: request.toJson());
 
     return CommonResponse<SignUpResult>.fromJson(
       response.data as Map<String, dynamic>,

@@ -1,121 +1,48 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:movielog/screens/profile_screen.dart';
 import 'package:movielog/theme/app_colors.dart';
-import 'package:movielog/view_models/movie_list_view_model.dart';
-import 'package:movielog/widgets/tmdb_movie_card.dart';
+import 'package:movielog/view_models/paged_movies_view_model.dart';
+import 'package:movielog/widgets/movie_page_body.dart';
 
 class MoviesScreen extends StatefulWidget {
-  const MoviesScreen({super.key});
+  const MoviesScreen({
+    super.key,
+    this.automatic = const bool.fromEnvironment(
+      'MOVIE_INFINITE_SCROLL',
+      defaultValue: true,
+    ),
+  });
+
+  final bool automatic;
 
   @override
   State<MoviesScreen> createState() => _MoviesScreenState();
 }
 
 class _MoviesScreenState extends State<MoviesScreen> {
-  MovieListViewModel? _viewModel;
-  int _shownErrorVersion = 0;
-  bool _dialogOpen = false;
+  final _scroll = ScrollController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final next = context.read<MovieListViewModel>();
-    if (identical(next, _viewModel)) return;
-    _viewModel?.removeListener(_onStateChanged);
-    _viewModel = next;
-    _shownErrorVersion = 0;
-    next.addListener(_onStateChanged);
-    _onStateChanged();
+  void initState() {
+    super.initState();
+    _scroll.addListener(_checkScroll);
   }
 
-  void _onStateChanged() {
-    final viewModel = _viewModel!;
-    if (_dialogOpen || viewModel.errorVersion <= _shownErrorVersion) return;
-    _shownErrorVersion = viewModel.errorVersion;
-    _dialogOpen = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final retry = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => PopScope(
-          canPop: false,
-          child: Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(28),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircleAvatar(
-                    radius: 24,
-                    backgroundColor: Color(0xFFF0EAF9),
-                    child: Icon(
-                      Icons.restore,
-                      color: AppColors.violet,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    '영화를 불러오지 못했어요',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    viewModel.message ?? '잠시 후 다시 시도해 주세요.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.gray, height: 1.5),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            backgroundColor: const Color(0xFFF5F0FA),
-                            foregroundColor: AppColors.violet,
-                            minimumSize: const Size(0, 44),
-                          ),
-                          onPressed: () => Navigator.pop(context, false),
-                          child: const Text('취소'),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.violet,
-                            minimumSize: const Size(0, 44),
-                          ),
-                          onPressed: () => Navigator.pop(context, true),
-                          child: const Text('다시 시도'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      if (!mounted) return;
-      _dialogOpen = false;
-      if (retry == true) {
-        await viewModel.retry();
-      } else {
-        viewModel.cancelError();
-      }
-    });
+  void _checkScroll() {
+    if (_scroll.hasClients && _scroll.position.extentAfter <= 240) {
+      _loadMoreOnScroll();
+    }
   }
 
-  Future<void> _showGenreSheet(MovieListViewModel viewModel) async {
-    if (viewModel.isLoading || _dialogOpen) return;
+  void _loadMoreOnScroll() {
+    if (!widget.automatic) return;
+    final vm = context.read<PagedMoviesViewModel>();
+    if (!vm.loadMoreError) vm.loadNextPage();
+  }
+
+  Future<void> _showGenreSheet(PagedMoviesViewModel viewModel) async {
     final selected = (viewModel.selectedGenreIds ?? <int>[]).toSet();
     final result = await showModalBottomSheet<List<int>>(
       context: context,
@@ -203,162 +130,89 @@ class _MoviesScreenState extends State<MoviesScreen> {
         ),
       ),
     );
-    if (mounted && result != null) await viewModel.selectGenres(result);
+    if (mounted && result != null) {
+      await viewModel.loadInitial(genreIds: result);
+    }
   }
 
   @override
   void dispose() {
-    _viewModel?.removeListener(_onStateChanged);
+    _scroll.removeListener(_checkScroll);
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Consumer<MovieListViewModel>(
-    builder: (context, viewModel, child) {
-      final selected = viewModel.selectedGenreIds ?? <int>[];
-      final canChange = !viewModel.isLoading && !_dialogOpen;
-      return Scaffold(
-        appBar: CommonAppBar(
-          title: '영화',
-          actions: [
-            IconButton(
-              tooltip: '장르 필터',
-              icon: const Icon(Icons.filter_list, color: AppColors.violet),
-              onPressed: canChange && viewModel.genres.isNotEmpty
-                  ? () => _showGenreSheet(viewModel)
-                  : null,
+  Widget build(BuildContext context) {
+    final vm = context.watch<PagedMoviesViewModel>();
+    final selected = vm.selectedGenreIds ?? const [];
+    return Scaffold(
+      appBar: CommonAppBar(
+        title: '영화',
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: '장르 필터',
+            icon: const Icon(Icons.filter_list, color: AppColors.violet),
+            onPressed: vm.genres.isEmpty ? null : () => _showGenreSheet(vm),
+          ),
+          IconButton(
+            tooltip: '영화 검색',
+            icon: const Icon(Icons.search, color: AppColors.violet),
+            onPressed: () => context.push('/movies/search'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('전체'),
+                    selected: selected.isEmpty,
+                    onSelected: (_) => vm.loadInitial(),
+                  ),
+                  for (final genre in vm.genres)
+                    FilterChip(
+                      key: ValueKey('genre-${genre.id}'),
+                      label: Text(genre.name),
+                      selected: selected.contains(genre.id),
+                      onSelected: (checked) => vm.loadInitial(
+                        genreIds: [
+                          ...selected.where((id) => id != genre.id),
+                          if (checked) genre.id,
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: NotificationListener<OverscrollNotification>(
+                onNotification: (notification) {
+                  if (notification.overscroll > 0) _loadMoreOnScroll();
+                  return false;
+                },
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    await Future.wait([vm.reload(), vm.loadGenres()]);
+                  },
+                  child: MoviePageBody(
+                    viewModel: vm,
+                    controller: _scroll,
+                    automatic: widget.automatic,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: const Text('전체'),
-                        selected: selected.isEmpty,
-                        onSelected: canChange
-                            ? (_) => viewModel.selectGenres(null)
-                            : null,
-                      ),
-                    ),
-                    for (final genre in viewModel.genres)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          key: ValueKey('genre-${genre.id}'),
-                          label: Text(genre.name),
-                          selected: selected.contains(genre.id),
-                          onSelected: canChange
-                              ? (checked) {
-                                  final ids = selected.toList();
-                                  checked
-                                      ? ids.add(genre.id)
-                                      : ids.remove(genre.id);
-                                  viewModel.selectGenres(ids);
-                                }
-                              : null,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (viewModel.movies.isNotEmpty &&
-                  !listEquals(
-                    viewModel.selectedGenreIds,
-                    viewModel.displayedGenreIds,
-                  ))
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: Text(
-                    '최근에 불러온 영화 목록을 표시하고 있어요.',
-                    style: TextStyle(color: AppColors.gray),
-                  ),
-                ),
-              if (viewModel.isLoading &&
-                  viewModel.movies.isNotEmpty &&
-                  !viewModel.isRefreshing)
-                const LinearProgressIndicator(),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final scroll = CustomScrollView(
-                      key: const PageStorageKey('movie-list-scroll'),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        if (viewModel.movies.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: Center(
-                              child: viewModel.isLoading
-                                  ? const CircularProgressIndicator()
-                                  : Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          viewModel.status ==
-                                                  MovieListLoadStatus.error
-                                              ? '영화를 불러오지 못했어요.'
-                                              : '표시할 영화가 없어요.',
-                                        ),
-                                        if (viewModel.status ==
-                                            MovieListLoadStatus.error)
-                                          TextButton(
-                                            onPressed: viewModel.retry,
-                                            child: const Text('다시 시도'),
-                                          ),
-                                      ],
-                                    ),
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                            sliver: SliverGrid(
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: constraints.maxWidth > 600
-                                        ? 4
-                                        : 2,
-                                    childAspectRatio: .62,
-                                    crossAxisSpacing: 14,
-                                    mainAxisSpacing: 14,
-                                  ),
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) => TmdbMovieCard(
-                                  movie: viewModel.movies[index],
-                                ),
-                                childCount: viewModel.movies.length,
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                    return RefreshIndicator(
-                      color: AppColors.violet,
-                      notificationPredicate: (notification) =>
-                          !viewModel.isLoading &&
-                          !_dialogOpen &&
-                          notification.depth == 0,
-                      onRefresh: viewModel.refresh,
-                      child: scroll,
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }

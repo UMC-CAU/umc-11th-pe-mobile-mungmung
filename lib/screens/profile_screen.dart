@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
+import 'package:movielog/screens/about_screen.dart';
 import 'package:movielog/theme/app_colors.dart';
 import 'package:movielog/widgets/stat_item.dart';
 import 'package:movielog/view_models/auth_view_model.dart';
@@ -14,11 +15,20 @@ class ProfileScreen extends StatelessWidget {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: CommonAppBar(
-        title: '내 프로필',
+        title: '마이페이지',
         actions: [
-          TextButton(
-            onPressed: context.read<AuthViewModel>().logout,
-            child: const Text('로그아웃'),
+          // 10주차: 앱 정보 진입점. 로그아웃 버튼 왼쪽에 둡니다.
+          IconButton(
+            tooltip: '앱 정보',
+            color: AppColors.violet,
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => context.push(AboutScreen.routePath),
+          ),
+          // 8주차: 로그아웃. 화면 이동은 Router의 redirect가 처리합니다.
+          IconButton(
+            tooltip: '로그아웃',
+            icon: const Icon(Icons.logout),
+            onPressed: () => context.read<AuthViewModel>().logout(),
           ),
         ],
       ),
@@ -121,6 +131,21 @@ class ProfileBody extends StatelessWidget {
                 color: AppColors.violet,
               ),
               onTap: () => context.push('/my/ratings'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.lightviolet),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: ListTile(
+              title: const Text('내 즐겨찾기'),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: AppColors.violet,
+              ),
+              onTap: () => context.push('/my/favorites'),
             ),
           ),
           const SizedBox(height: 12),

@@ -7,10 +7,10 @@ class MemberApiService {
   final Dio _dio;
 
   Future<MemberInfo> fetchMe() async =>
-      _parse(await _dio.get('/v7/members/me'));
+      _parse(await _dio.get('/members/me'));
 
   Future<MemberInfo> updateNickname(String nickname) async =>
-      _parse(await _dio.patch('/v7/members/me', data: {'nickname': nickname}));
+      _parse(await _dio.patch('/members/me', data: {'nickname': nickname}));
 
   MemberInfo _parse(Response<dynamic> response) => parseResult(
     response,

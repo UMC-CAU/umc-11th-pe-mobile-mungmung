@@ -142,7 +142,7 @@ class MyRatingsScreen extends StatelessWidget {
                                 },
                                 initialScore: rating.score,
                                 initialComment: rating.comment,
-                                onSubmit: (score, comment) =>
+                                onSubmit: (score, comment, _) =>
                                     model.updateRating(
                                       ratingId: rating.ratingId,
                                       score: score,

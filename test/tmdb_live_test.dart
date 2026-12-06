@@ -6,34 +6,43 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:movielog/core/network/tmdb_client.dart';
 import 'package:movielog/data/services/tmdb_movie_service.dart';
-import 'package:movielog/view_models/movie_list_view_model.dart';
+import 'package:movielog/view_models/load_phase.dart';
+import 'package:movielog/view_models/paged_movies_view_model.dart';
 
 class LiveHttpOverrides extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('live Discover loads genres and thirty unique OR-filtered movies', () async {
+  test('live Discover loads unique OR-filtered movies across pages', () async {
     await dotenv.load(fileName: '.env');
     final client = createTmdbClient();
-    final vm = MovieListViewModel(TmdbMovieService(client));
+    final vm = PagedMoviesViewModel(TmdbMovieService(client));
     final originalDebugPrint = debugPrint;
     final logs = <String>[];
     debugPrint = (String? message, {int? wrapWidth}) {
       if (message != null) logs.add(message);
     };
     try {
-      await HttpOverrides.runWithHttpOverrides(
-        () => vm.loadInitial(genreIds: [18, 878]), LiveHttpOverrides());
-      expect(vm.status, MovieListLoadStatus.success);
+      await HttpOverrides.runWithHttpOverrides(() async {
+        await vm.loadGenres();
+        await vm.loadInitial(genreIds: [18, 878]);
+        expect(vm.movies.length, lessThanOrEqualTo(20));
+        await vm.loadNextPage();
+      }, LiveHttpOverrides());
+      expect(vm.phase, LoadPhase.success);
       expect(vm.genres, isNotEmpty);
-      expect(vm.movies.length, 30);
-      expect(vm.movies.map((m) => m.id).toSet().length, 30);
-      expect(vm.movies.every((m) => m.genreIds.any([18, 878].contains)), isTrue);
-      expect(logs.any((line) => line.contains('with_genres: 18|878')), isTrue);
+      expect(vm.movies.length, greaterThan(30));
+      expect(vm.movies.map((m) => m.id).toSet().length, vm.movies.length);
+      expect(
+        vm.movies.every((m) => m.genreIds.any([18, 878].contains)),
+        isTrue,
+      );
       final token = dotenv.env['TMDB_ACCESS_TOKEN']!;
       expect(logs.any((line) => line.contains(token)), isFalse);
-      originalDebugPrint('Genre/Discover HTTP 200; OR=18|878; unique count=30');
+      originalDebugPrint(
+        'Genre/Discover HTTP 200; OR=18|878; unique count=${vm.movies.length}',
+      );
     } finally {
       vm.dispose();
       client.close(force: true);
@@ -42,9 +51,9 @@ void main() {
   }, skip: !const bool.fromEnvironment('RUN_TMDB_LIVE_TEST'));
 
   test('live invalid token produces masked 401 troubleshooting log', () async {
-    final client = createTmdbClient();
     const invalidToken = 'deliberately-invalid-verification-token';
-    client.options.headers['Authorization'] = 'Bearer $invalidToken';
+    dotenv.loadFromString(envString: 'TMDB_ACCESS_TOKEN=$invalidToken');
+    final client = createTmdbClient();
     final originalDebugPrint = debugPrint;
     final logs = <String>[];
     debugPrint = (String? message, {int? wrapWidth}) {
@@ -53,17 +62,26 @@ void main() {
     try {
       try {
         await HttpOverrides.runWithHttpOverrides(
-          () => TmdbMovieService(client).discoverMovies(page: 1, genreIds: [18, 878]),
-          LiveHttpOverrides());
+          () =>
+              TmdbMovieService(client)
+                  .discoverMovies(page: 1, genreIds: [18, 878]),
+          LiveHttpOverrides(),
+        );
         fail('Invalid token must fail');
       } on DioException catch (error) {
         expect(error.response?.statusCode, 401);
       }
-      expect(logs.any((line) => line.contains('[TMDB 오류 Status Code] 401')), isTrue);
-      expect(logs.any((line) => line.contains('[TMDB 오류 메시지]')), isTrue);
+      expect(
+        logs.any((line) => line.contains('[TMDB 오류 Status Code] 401')),
+        isTrue,
+      );
+      expect(logs.any((line) => line.contains('[TMDB 오류 유형]')), isTrue);
       expect(logs.any((line) => line.contains(invalidToken)), isFalse);
-      final safeLog = logs.where((line) => !line.contains('[TMDB 응답 Body]')).join('\n');
-      await File('docs/verification/tmdb-failure.log').writeAsString('$safeLog\n');
+      final safeLog = logs
+          .where((line) => !line.contains('[TMDB 응답 Body]'))
+          .join('\n');
+      await File('docs/verification/tmdb-failure.log')
+          .writeAsString('$safeLog\n');
       originalDebugPrint(safeLog);
     } finally {
       client.close(force: true);

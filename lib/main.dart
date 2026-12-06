@@ -11,6 +11,7 @@ import 'package:movielog/theme/app_colors.dart';
 import 'package:movielog/view_models/movie_home_view_model.dart';
 import 'package:movielog/view_models/auth_view_model.dart';
 import 'package:movielog/widgets/tmdb_movie_card.dart';
+import 'package:movielog/widgets/movielog_button.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 
@@ -261,173 +262,131 @@ class _MovieRatingBadge extends StatelessWidget {
   );
 }
 
-class MovieDetailScreen extends StatefulWidget {
+class MovieDetailScreen extends StatelessWidget {
   const MovieDetailScreen({
     super.key,
     required this.movie,
     this.onRate,
     this.sessionRating,
     this.onDeleteRating,
+    this.favoriteAction,
+    this.favoriteError,
   });
+
+  final Movie movie;
   final RatingDto? sessionRating;
   final VoidCallback? onDeleteRating;
   final VoidCallback? onRate;
-  final Movie movie;
-  @override
-  State<MovieDetailScreen> createState() => _MovieDetailScreenState();
-}
-
-class _MovieDetailScreenState extends State<MovieDetailScreen> {
-  bool _favorite = false;
+  final Widget? favoriteAction;
+  final String? favoriteError;
 
   @override
   Widget build(BuildContext context) {
+    final poster = movie.poster;
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: CommonAppBar(
-        title: 'Cinema Archive',
-        onBack: () => context.pop(),
-        actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.share))],
-      ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 430,
-              width: double.infinity,
-              child: widget.movie.poster.isEmpty
-                  ? const Icon(Icons.image_not_supported_outlined)
-                  : widget.movie.poster.startsWith('https://')
-                  ? Image.network(
-                      widget.movie.poster,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
-                    )
-                  : Image.asset(widget.movie.poster, fit: BoxFit.cover),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 20, 18, 110),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.movie.title,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text('${widget.movie.year} · ${widget.movie.genre} · 120분'),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      RatingBarIndicator(
-                        rating: 4.5,
-                        itemBuilder: (_, _) =>
-                            const Icon(Icons.star, color: AppColors.violet),
-                        itemCount: 5,
-                        itemSize: 22,
-                      ),
-                      const SizedBox(width: 8),
-                      const Text('4.5 (1,245)'),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      Chip(label: Text(widget.movie.genre)),
-                      const Chip(label: Text('감독작')),
-                    ],
-                  ),
-                  const Divider(height: 36),
-                  const Text(
-                    '시놉시스',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.movie.synopsis,
-                    style: const TextStyle(height: 1.8),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    '${widget.movie.synopsis}\n\n${widget.movie.synopsis}',
-                    style: const TextStyle(height: 1.8),
-                  ),
-                ],
+      appBar: const CommonAppBar(title: '영화 상세', centerTitle: true),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: AspectRatio(
+                aspectRatio: 1.55,
+                child: poster.isEmpty
+                    ? const ColoredBox(
+                        color: AppColors.lightviolet,
+                        child: Icon(Icons.image_not_supported_outlined),
+                      )
+                    : poster.startsWith('https://')
+                    ? Image.network(
+                        poster,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.broken_image_outlined),
+                      )
+                    : Image.asset(poster, fit: BoxFit.cover),
               ),
             ),
-          ),
-        ],
-      ),
-      bottomSheet: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(movie.title, style: theme.textTheme.headlineSmall),
+                      if (movie.year > 0 || movie.genre.isNotEmpty)
+                        Text(
+                          [
+                            if (movie.year > 0) movie.year,
+                            if (movie.genre.isNotEmpty) movie.genre,
+                          ].join(' · '),
                         ),
-                      ),
-                      onPressed: () {
-                        setState(() => _favorite = !_favorite);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              _favorite ? '즐겨찾기에 추가했어요.' : '즐겨찾기에서 삭제했어요.',
-                            ),
+                      Row(
+                        spacing: 6,
+                        children: [
+                          RatingBarIndicator(
+                            rating: movie.rating.clamp(0.0, 5.0),
+                            itemBuilder: (_, _) =>
+                                const Icon(Icons.star, color: AppColors.violet),
+                            itemSize: 18,
                           ),
-                        );
-                      },
-                      icon: Icon(
-                        _favorite ? Icons.bookmark : Icons.bookmark_border,
+                          Text(movie.rating.toStringAsFixed(1)),
+                        ],
                       ),
-                      label: Text(_favorite ? '즐겨찾기' : '즐겨찾기 추가'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
-                        ),
-                      ),
-                      onPressed: widget.onRate,
-                      icon: const Icon(Icons.rate_review),
-                      label: Text(
-                        widget.sessionRating == null ? '평점 남기기' : '평점 수정',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (widget.sessionRating case final rating?)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.star),
-                    title: Text('이번 세션의 내 평점 ${rating.score}/5'),
-                    subtitle: rating.comment == null
-                        ? null
-                        : Text(rating.comment!),
-                    trailing: IconButton(
-                      tooltip: '평점 삭제',
-                      onPressed: widget.onDeleteRating,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
+                    ],
                   ),
                 ),
+                ?favoriteAction,
+              ],
+            ),
+            if (movie.synopsis.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text(movie.synopsis, style: const TextStyle(height: 1.65)),
             ],
-          ),
+            const SizedBox(height: 24),
+            MovieLogButton(
+              label: sessionRating == null ? '평점 남기기' : '평점 수정',
+              onPressed: onRate,
+              width: double.infinity,
+            ),
+            if (favoriteError case final error?) ...[
+              const SizedBox(height: 16),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    error,
+                    style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  ),
+                ),
+              ),
+            ],
+            if (sessionRating case final rating?)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.star),
+                  title: Text('이번 세션의 내 평점 ${rating.score}/5'),
+                  subtitle: rating.comment == null
+                      ? null
+                      : Text(rating.comment!),
+                  trailing: IconButton(
+                    tooltip: '평점 삭제',
+                    onPressed: onDeleteRating,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

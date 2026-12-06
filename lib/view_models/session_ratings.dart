@@ -21,21 +21,23 @@ class SessionRatings extends ChangeNotifier {
   RatingDto? forMovie(int movieId) => _ratings[movieId];
   bool isBusy(int movieId) => _busy.contains(movieId);
 
-  Future<void> save(int movieId, int score, String? comment) => _mutate(
-    movieId,
-    (current) async {
-      if (current == null) {
-        return _api.createRating(
-          CreateRatingRequest(movieId: movieId, score: score, comment: comment),
-        );
-      }
-      return _api.updateRating(
-        ratingId: current.ratingId,
-        score: score,
-        comment: comment,
+  Future<void> save(
+    int movieId,
+    int score,
+    String? comment, {
+    Future<RatingDto> Function(CreateRatingRequest)? create,
+  }) => _mutate(movieId, (current) async {
+    if (current == null) {
+      return (create ?? _api.createRating)(
+        CreateRatingRequest(movieId: movieId, score: score, comment: comment),
       );
-    },
-  );
+    }
+    return _api.updateRating(
+      ratingId: current.ratingId,
+      score: score,
+      comment: comment,
+    );
+  });
 
   Future<void> delete(int movieId) => _mutate(movieId, (current) async {
     if (current != null) await _api.deleteRating(ratingId: current.ratingId);

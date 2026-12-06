@@ -10,22 +10,86 @@ Movie movieForDetail(TmdbMovieDto movie, {String genres = ''}) => Movie(
   title: movie.title,
   genre: genres,
   year: DateTime.tryParse(movie.releaseDate ?? '')?.year ?? 0,
-  poster: movie.posterPath == null || movie.posterPath!.isEmpty
-      ? ''
-      : 'https://image.tmdb.org/t/p/w500${movie.posterPath}',
+  poster: switch (movie.backdropPath ?? movie.posterPath) {
+    final String path when path.isNotEmpty =>
+      'https://image.tmdb.org/t/p/w500$path',
+    _ => '',
+  },
   synopsis: movie.overview,
   rating: movie.voteAverage / 2,
 );
 
 class TmdbMovieCard extends StatelessWidget {
-  const TmdbMovieCard({super.key, required this.movie, this.featured = false});
+  const TmdbMovieCard({
+    super.key,
+    required this.movie,
+    this.featured = false,
+    this.horizontal = false,
+    this.caption,
+    this.onOpen,
+  });
 
   final TmdbMovieDto movie;
   final bool featured;
+  final bool horizontal;
+  final String? caption;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
-    void openDetail() => context.push('/movies/${movie.id}', extra: movie);
+    final openDetail =
+        onOpen ?? () => context.push('/movies/${movie.id}', extra: movie);
+    if (horizontal) {
+      return Card(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: openDetail,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              spacing: 14,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: TmdbPosterImage(
+                    posterPath: movie.posterPath,
+                    width: 65,
+                    height: 96,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        movie.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      if (movie.releaseDate?.isNotEmpty == true)
+                        Text(movie.releaseDate!),
+                      if (caption case final text?)
+                        Text(
+                          text,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return GestureDetector(
       onTap: openDetail,

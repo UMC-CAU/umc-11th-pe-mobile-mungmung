@@ -9,7 +9,7 @@ class RatingApiService {
   final Dio _authDio;
 
   Future<List<RatingDto>> fetchMyRatings(int memberId) async {
-    final response = await _publicDio.get('/v7/members/$memberId/ratings');
+    final response = await _publicDio.get('/members/$memberId/ratings');
     final data = response.data;
     final list = data is List<dynamic>
         ? data
@@ -19,7 +19,7 @@ class RatingApiService {
 
   Future<RatingDto> createRating(CreateRatingRequest request) async =>
       parseResult(
-        await _authDio.post('/v7/ratings', data: request.toJson()),
+        await _authDio.post('/ratings', data: request.toJson()),
         _parseRating,
       );
 
@@ -29,14 +29,14 @@ class RatingApiService {
     String? comment,
   }) async => parseResult(
     await _authDio.patch(
-      '/v7/ratings/$ratingId',
+      '/ratings/$ratingId',
       data: {'score': score, 'comment': comment},
     ),
     _parseRating,
   );
 
   Future<void> deleteRating({required int ratingId}) async {
-    final response = await _authDio.delete('/v7/ratings/$ratingId');
+    final response = await _authDio.delete('/ratings/$ratingId');
     if (response.statusCode != 200) {
       throw DioException.badResponse(
         statusCode: response.statusCode ?? 0,
@@ -44,7 +44,8 @@ class RatingApiService {
         response: response,
       );
     }
-    parseResponse<Object>(response, (value) => value as Object);
+    // Week 7 contract returns HTTP 200 with `result: null` for deletion.
+    parseResponse<Object?>(response, (value) => value);
   }
 
   static RatingDto _parseRating(Object? value) =>
@@ -52,6 +53,9 @@ class RatingApiService {
 }
 
 String writeErrorMessage(DioException error) => switch (apiErrorCode(error)) {
+  'COMMON400' => apiErrorMessage(error) ?? '평점과 코멘트를 확인해 주세요.',
+  'FAVORITE409_1' => '이미 즐겨찾기에 등록된 영화입니다.',
+  'MEMBER404_1' => '회원 정보를 찾을 수 없습니다.',
   'RATING409_1' => '이미 평점을 남긴 영화예요. 기존 평점을 확인해 주세요.',
   'RATING404_1' => '이미 삭제됐거나 존재하지 않는 평점이에요.',
   'COMMON403' || 'RATING403_1' => '본인이 작성한 평점만 수정하거나 삭제할 수 있어요.',

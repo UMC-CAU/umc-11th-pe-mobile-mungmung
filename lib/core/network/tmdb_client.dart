@@ -9,9 +9,19 @@ Dio createTmdbClient() {
       baseUrl: 'https://api.themoviedb.org/3',
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
-      headers: {
-        'Authorization': 'Bearer ${TmdbConfig.accessToken}',
-        'accept': 'application/json',
+      headers: {'accept': 'application/json'},
+      followRedirects: false,
+    ),
+  );
+  final origin = Uri.parse(dio.options.baseUrl).origin;
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (request, handler) {
+        if (request.uri.origin == origin) {
+          request.headers['Authorization'] = 'Bearer ${TmdbConfig.accessToken}';
+          request.followRedirects = false;
+        }
+        handler.next(request);
       },
     ),
   );

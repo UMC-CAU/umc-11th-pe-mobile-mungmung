@@ -7,7 +7,7 @@ class AuthApiService {
   final Dio _dio;
 
   Future<LoginResult> login(LoginRequest request) async => parseResult(
-    await _dio.post('/v7/auth/login', data: request.toJson()),
+    await _dio.post('/auth/login', data: request.toJson()),
     (value) => LoginResult.fromJson(value as Map<String, dynamic>),
   );
 }

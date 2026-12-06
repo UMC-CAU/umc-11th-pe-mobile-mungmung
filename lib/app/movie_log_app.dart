@@ -4,6 +4,9 @@ import 'package:movielog/core/network/auth_interceptor.dart';
 import 'package:movielog/core/network/movie_log_client.dart';
 import 'package:movielog/core/network/tmdb_client.dart';
 import 'package:movielog/core/storage/token_storage.dart';
+import 'package:movielog/core/session/auth_session_bridge.dart';
+import 'package:movielog/data/services/favorite_api_service.dart';
+import 'package:movielog/data/services/movie_record_api_service.dart';
 import 'package:movielog/data/services/auth_api_service.dart';
 import 'package:movielog/data/services/member_api_service.dart';
 import 'package:movielog/data/services/sign_up_service.dart';
@@ -36,6 +39,7 @@ class _MovieLogAppState extends State<MovieLogApp> {
     _memberApi,
   );
   late final GoRouter _router;
+  late final AuthSessionBridge _sessionBridge;
 
   @override
   void initState() {
@@ -49,6 +53,7 @@ class _MovieLogAppState extends State<MovieLogApp> {
         onExpired: _auth.expireSession,
       ),
     );
+    _sessionBridge = AuthSessionBridge(_auth);
     _router = AppRouter.create(_auth);
     _auth.restoreSession();
   }
@@ -56,6 +61,7 @@ class _MovieLogAppState extends State<MovieLogApp> {
   @override
   void dispose() {
     _router.dispose();
+    _sessionBridge.dispose();
     _auth.dispose();
     _publicClient.close(force: true);
     _authClient.close(force: true);
@@ -68,6 +74,9 @@ class _MovieLogAppState extends State<MovieLogApp> {
     providers: [
       ChangeNotifierProvider.value(value: _auth),
       Provider.value(value: _memberApi),
+      Provider.value(value: _sessionBridge.guard),
+      Provider(create: (_) => FavoriteApiService(_authClient)),
+      Provider(create: (_) => MovieRecordApiService(_authClient)),
       Provider(create: (_) => TmdbMovieService(_tmdbClient)),
       Provider(create: (_) => SignUpService(_publicClient)),
       Provider(create: (_) => RatingApiService(_publicClient, _authClient)),

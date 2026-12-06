@@ -135,7 +135,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final tile = find.byType(ListTile);
+      final tile = find.widgetWithText(ListTile, '유저별 평점 조회');
       await tester.ensureVisible(tile);
       await tester.tap(tile);
       await tester.pumpAndSettle();

@@ -1,4 +1,8 @@
 import 'package:movielog/view_models/session_ratings.dart';
+import 'package:movielog/core/session/session_guard.dart';
+import 'package:movielog/data/services/favorite_api_service.dart';
+import 'package:movielog/data/services/movie_record_api_service.dart';
+import 'package:movielog/view_models/favorite_detail_view_model.dart';
 import 'package:movielog/view_models/auth_view_model.dart';
 import 'package:movielog/data/services/auth_api_service.dart';
 import 'package:movielog/data/services/member_api_service.dart';
@@ -50,6 +54,13 @@ class HomeMovieService extends TmdbMovieService {
   }
 }
 
+class FavoritedMovie extends FavoriteApiService {
+  FavoritedMovie() : super(Dio());
+
+  @override
+  Future<bool> checkFavorite(int movieId) async => true;
+}
+
 class RecordingRatings extends RatingApiService {
   RecordingRatings() : super(Dio(), Dio());
 
@@ -95,10 +106,15 @@ void main() {
   testWidgets(
     'short Popular response renders, rebuild keeps request, rating keeps ID',
     (tester) async {
+      tester.view.physicalSize = const Size(412, 890);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final service = HomeMovieService();
       final viewModel = MovieHomeViewModel(service);
       final rebuild = ValueNotifier(0);
       final ratings = RecordingRatings();
+      final guard = SessionGuard()..update('home@example.test');
       final auth = AuthViewModel(
         FakeTokenStorage(),
         AuthApiService(Dio()),
@@ -121,10 +137,23 @@ void main() {
           ),
           GoRoute(
             path: '/movies/:id',
-            builder: (_, state) => MovieDetailLoader(
-              movieId: int.parse(state.pathParameters['id']!),
-              initialMovie: state.extra! as TmdbMovieDto,
-            ),
+            builder: (_, state) {
+              final id = int.parse(state.pathParameters['id']!);
+              return ChangeNotifierProvider(
+                create: (_) => FavoriteDetailViewModel(
+                  FavoritedMovie(),
+                  MovieRecordApiService(Dio()),
+                  ratings,
+                  guard,
+                  'home@example.test',
+                  id,
+                )..load(),
+                child: MovieDetailLoader(
+                  movieId: id,
+                  initialMovie: state.extra! as TmdbMovieDto,
+                ),
+              );
+            },
           ),
         ],
       );
@@ -154,9 +183,23 @@ void main() {
         find.byType(MovieDetailScreen),
       );
       expect(detail.movie.id, '123');
+      final detailScroll = find.descendant(
+        of: find.byType(MovieDetailScreen),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      await tester.scrollUntilVisible(
+        find.text('평점 남기기'),
+        180,
+        scrollable: detailScroll,
+      );
       await tester.tap(find.text('평점 남기기'));
       await tester.pumpAndSettle();
       expect(find.byType(RatingDialog), findsOneWidget);
+      expect(find.text('즐겨찾기에도 추가'), findsNothing);
       await tester.tap(find.byIcon(Icons.star_border).at(3));
       await tester.pump();
       await tester.enterText(find.byType(TextField), '  네 점  ');
@@ -168,15 +211,28 @@ void main() {
         'comment': '네 점',
       });
       expect(find.byType(RatingDialog), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('이번 세션의 내 평점 4/5'),
+        150,
+        scrollable: detailScroll,
+      );
       expect(find.text('이번 세션의 내 평점 4/5'), findsOneWidget);
+      await tester.ensureVisible(find.text('평점 수정'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('평점 수정'));
       await tester.pumpAndSettle();
+      expect(find.byType(RatingDialog), findsOneWidget);
       expect(find.text('네 점'), findsWidgets);
       await tester.enterText(find.byType(TextField), '수정했어요');
       await tester.tap(find.text('확인'));
       await tester.pumpAndSettle();
       expect(ratings.updatedRatingId, 1);
       expect(find.text('수정했어요'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byTooltip('평점 삭제'),
+        150,
+        scrollable: detailScroll,
+      );
       await tester.tap(find.byTooltip('평점 삭제'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('삭제'));

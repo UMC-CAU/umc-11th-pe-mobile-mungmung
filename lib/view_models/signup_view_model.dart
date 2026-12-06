@@ -64,7 +64,7 @@ class SignUpViewModel extends ChangeNotifier {
           : CheckStatus.duplicated;
 
       if (!available) _duplicatedNickname = requested;
-    } on DioException {
+    } catch (_) {
       if (_disposed ||
           version != _nicknameRequestVersion ||
           _currentNickname != requested) {
@@ -125,7 +125,7 @@ class SignUpViewModel extends ChangeNotifier {
           : CheckStatus.duplicated;
 
       if (!available) _duplicatedEmail = requested;
-    } on DioException {
+    } catch (_) {
       if (_disposed ||
           version != _emailRequestVersion ||
           _currentEmail != requested) {

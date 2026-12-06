@@ -144,15 +144,15 @@ void main() {
       await restoring;
 
       final first = expectLater(
-        protected.get('/v7/ratings'),
+        protected.get('/ratings'),
         throwsA(isA<DioException>()),
       );
       final second = expectLater(
-        protected.get('/v7/ratings/12'),
+        protected.get('/ratings/12'),
         throwsA(isA<DioException>()),
       );
       final lateResponse = expectLater(
-        protected.get('/v7/ratings/13'),
+        protected.get('/ratings/13'),
         throwsA(isA<DioException>()),
       );
       await authAdapter.waitForRequests(4);
@@ -167,7 +167,7 @@ void main() {
       final login = auth.login('tester@example.com', 'a-password');
       await publicAdapter.waitForRequests(1);
       final request = publicAdapter.requests.single;
-      expect(request.path, '/v7/auth/login');
+      expect(request.path, '/auth/login');
       expect(request.headers, isNot(contains('Authorization')));
       publicAdapter.reply(
         0,
@@ -199,7 +199,7 @@ void main() {
       final saving = session.save(550, 4, 'draft');
       await authAdapter.waitForRequests(2);
       final request = authAdapter.requests[1];
-      expect(request.path, '/v7/ratings');
+      expect(request.path, '/ratings');
       expect(request.data, {'movieId': 550, 'score': 4, 'comment': 'draft'});
       await auth.logout();
       authAdapter.reply(
