@@ -17,6 +17,8 @@ import { MovieRecordController } from './controller/movie-record.controller.js';
 import { Favorite } from './entity/favorite.entity.js';
 import { FavoriteService } from './service/favorite.service.js';
 import { MovieRecordService } from './service/movie-record.service.js';
+import { AppController } from './app.controller.js';
+import { AppService } from './app.service.js';
 
 @Module({
   imports: [
@@ -55,6 +57,7 @@ import { MovieRecordService } from './service/movie-record.service.js';
     TypeOrmModule.forFeature([Member, Rating, Favorite]),
   ],
   controllers: [
+    AppController,
     MemberController,
     RatingController,
     AuthController,
@@ -62,6 +65,7 @@ import { MovieRecordService } from './service/movie-record.service.js';
     MovieRecordController,
   ],
   providers: [
+    AppService,
     MemberService,
     RatingService,
     AuthService,
